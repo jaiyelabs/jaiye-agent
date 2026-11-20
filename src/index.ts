@@ -123,7 +123,7 @@ export function parseMode(value: string) {
 }
 
 export function parseSummary(value: string) {
-  if (value.trim() !== value || value.length === 0 || value.startsWith('#') || /[\x00-\x1f\x7f]/.test(value)) {
+  if (value.trim() !== value || value.length === 0 || value.startsWith('#') || /^(?: {0,3})## /m.test(value) || /[\x00-\x1f\x7f]/.test(value)) {
     throw new InvalidArgumentError('must be a valid summary')
   }
 
@@ -212,10 +212,17 @@ program
   .option('-a, --all', 'Show all known files')
   .option('-r, --reserved', 'Show only reserved files')
   .option('-g, --agent <agent>', 'Show files for one agent', parseAgent)
-  .option('--owner <agent>', 'Show files for one owner', parseAgent)
-  .addHelpText('after', '\nExamples:\n  jaiye-agent status --all\n  jaiye-agent status --reserved --agent codex\n')
+  .option('-o, --owner <agent>', 'Show files for one owner', parseAgent)
+  .addHelpText('after', '\nAliases: ls, st, owners, who, list, files\n\nExamples:\n  jaiye-agent status --all\n  jaiye-agent status --reserved --agent codex\n')
   .allowExcessArguments(false)
-  .action((opts) => statusCommand({ ...opts, agent: opts.agent || opts.owner }))
+  .action((opts) => {
+    if (opts.agent && opts.owner) {
+      console.log(error('Do not pass --agent with --owner.'))
+      process.exit(1)
+    }
+
+    statusCommand({ ...opts, agent: opts.agent || opts.owner })
+  })
 
 program
   .command('handoff')
@@ -327,14 +334,32 @@ program
   .option('-l, --all', 'Read every message')
   .option('-a, --archive', 'Archive old DONE messages')
   .option('-O, --older-than <age>', 'Archive age, like 7d', parseAge, '7d')
-  .addHelpText('after', '\nExamples:\n  jaiye-agent bridge --read --all\n  jaiye-agent bridge --append --agent codex --message "review ready"\n')
+  .addHelpText('after', '\nReading aliases: board, messages, msg, inbox, read, tail, latest\n\nExamples:\n  jaiye-agent bridge --read --all\n  jaiye-agent bridge --append --agent codex --message "review ready"\n')
   .allowExcessArguments(false)
-  .action((opts, command) => bridgeCommand({
-    ...opts,
-    read: opts.read || opts.all || ['board', 'messages', 'msg', 'inbox', 'read'].includes(command.parent?.args[0]),
-    tail: opts.tail || ['tail', 'latest'].includes(command.parent?.args[0]),
-    limit: opts.all ? Number.MAX_SAFE_INTEGER : opts.limit
-  }))
+  .action((opts, command) => {
+    const read = opts.read || opts.all || ['board', 'messages', 'msg', 'inbox', 'read'].includes(command.parent?.args[0])
+    const tail = opts.tail || ['tail', 'latest'].includes(command.parent?.args[0])
+    const rawArgs = command.rawArgs.length > 0 ? command.rawArgs : command.parent?.rawArgs || []
+    const hasFlag = (long: string, short: string) => rawArgs.includes(long) || rawArgs.includes(short)
+    const actions = [
+      hasFlag('--append', '-A'),
+      hasFlag('--archive', '-a'),
+      hasFlag('--read', '-R') || hasFlag('--all', '-l') || ['board', 'messages', 'msg', 'inbox', 'read'].includes(command.parent?.args[0]),
+      hasFlag('--tail', '-T') || ['tail', 'latest'].includes(command.parent?.args[0])
+    ]
+
+    if (actions.filter(Boolean).length > 1) {
+      console.log(error('Choose one bridge action.'))
+      process.exit(1)
+    }
+
+    bridgeCommand({
+      ...opts,
+      read,
+      tail,
+      limit: opts.all ? Number.MAX_SAFE_INTEGER : opts.limit
+    })
+  })
 
 program
   .command('watch')

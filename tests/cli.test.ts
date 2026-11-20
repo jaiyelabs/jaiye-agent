@@ -242,6 +242,7 @@ describe('cli', () => {
     expect(() => parseSummary(' handoff')).toThrow('must be a valid summary')
     expect(() => parseSummary('## Notes')).toThrow('must be a valid summary')
     expect(() => parseSummary('handoff\n## Notes')).toThrow('must be a valid summary')
+    expect(() => parseSummary('handoff\n   ## Notes')).toThrow('must be a valid summary')
   })
 
   it('accepts handoff summaries', () => {
@@ -372,7 +373,33 @@ describe('cli', () => {
     const command = program.commands.find(command => command.name() === 'status')
     const option = command?.options.find(option => option.long === '--owner')
     expect(option).toBeDefined()
+    expect(option?.short).toBe('-o')
     expect(() => option?.parseArg?.(' codex', undefined)).toThrow('must be a valid agent')
+  })
+
+  it('rejects agent and owner filters together', () => {
+    const command = program.commands.find(command => command.name() === 'status')
+    command?.configureOutput({ writeErr: () => {}, writeOut: () => {} })
+    const logs: string[] = []
+    vi.spyOn(console, 'log').mockImplementation(message => logs.push(String(message)))
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('exit')
+    }) as never)
+
+    expect(() => {
+      command?.parse(['--agent', 'codex', '--owner', 'claude'], { from: 'user' })
+    }).toThrow('exit')
+
+    expect(logs[0]).toContain('Do not pass --agent with --owner.')
+  })
+
+  it('shows the status aliases in command help', () => {
+    const command = program.commands.find(command => command.name() === 'status')
+    let output = ''
+    command?.configureOutput({ writeOut: text => { output += text } })
+
+    command?.outputHelp()
+    expect(output).toContain('Aliases: ls, st, owners, who, list, files')
   })
 
   it('rejects stray args for option-only commands', () => {
@@ -803,6 +830,15 @@ describe('cli', () => {
     expect(output).toContain('jaiye-agent bridge --append --agent codex')
   })
 
+  it('shows the bridge reading aliases in command help', () => {
+    const command = program.commands.find(command => command.name() === 'bridge')
+    let output = ''
+    command?.configureOutput({ writeOut: text => { output += text } })
+
+    command?.outputHelp()
+    expect(output).toContain('Reading aliases: board, messages, msg, inbox, read, tail, latest')
+  })
+
   it('reads bridge messages through reading aliases and short all', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jaiye-cli-'))
     const file = path.join(dir, 'bridge.md')
@@ -820,5 +856,21 @@ describe('cli', () => {
 
     expect(fs.existsSync(file)).toBe(false)
     expect(logs).toEqual(['No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.'])
+  })
+
+  it('rejects multiple bridge actions', () => {
+    const command = program.commands.find(command => command.name() === 'bridge')
+    command?.configureOutput({ writeErr: () => {}, writeOut: () => {} })
+    const logs: string[] = []
+    vi.spyOn(console, 'log').mockImplementation(message => logs.push(String(message)))
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('exit')
+    }) as never)
+
+    expect(() => {
+      command?.parse(['--append', '--read', '--agent', 'codex', '--message', 'review ready'], { from: 'user' })
+    }).toThrow('exit')
+
+    expect(logs[0]).toContain('Choose one bridge action.')
   })
 })
