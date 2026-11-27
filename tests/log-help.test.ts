@@ -11,4 +11,14 @@ describe('log help', () => {
     command?.outputHelp()
     expect(output).toContain('jaiye-agent log --all')
   })
+
+  it('shows log aliases in command help', () => {
+    const command = program.commands.find(command => command.name() === 'log')
+    let output = ''
+    command?.configureOutput({ writeOut: text => { output += text } })
+
+    command?.outputHelp()
+
+    expect(output).toContain('Aliases: history, handoffs, recent')
+  })
 })

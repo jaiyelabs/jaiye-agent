@@ -183,6 +183,7 @@ describe('cli', () => {
     expect(() => parseAgent('co/dex')).toThrow('must be a valid agent')
     expect(() => parseAgent('co\\dex')).toThrow('must be a valid agent')
     expect(() => parseAgent('codex,claude')).toThrow('must be a valid agent')
+    expect(() => parseAgent('###')).toThrow('must be a valid agent')
     expect(() => parseAgent('codex\n')).toThrow('must be a valid agent')
   })
 
@@ -216,6 +217,7 @@ describe('cli', () => {
     expect(() => parseBridgeBetween('cowork,co\\dex')).toThrow('must be valid agents')
     expect(() => parseBridgeBetween('cowork,co:dex')).toThrow('must be valid agents')
     expect(() => parseBridgeBetween('cowork,co|dex')).toThrow('must be valid agents')
+    expect(() => parseBridgeBetween('cowork,###')).toThrow('must be valid agents')
     expect(() => parseBridgeBetween('cowork, codex')).toThrow('must be valid agents')
     expect(() => parseBridgeBetween('cowork,codex\n')).toThrow('must be valid agents')
   })
@@ -324,6 +326,11 @@ describe('cli', () => {
     expect(command?.aliases()).toContain('owners')
   })
 
+  it('keeps ownership as a status alias', () => {
+    const command = program.commands.find(command => command.name() === 'status')
+    expect(command?.aliases()).toContain('ownership')
+  })
+
   it('keeps who as a status alias', () => {
     const command = program.commands.find(command => command.name() === 'status')
     expect(command?.aliases()).toContain('who')
@@ -399,7 +406,7 @@ describe('cli', () => {
     command?.configureOutput({ writeOut: text => { output += text } })
 
     command?.outputHelp()
-    expect(output).toContain('Aliases: ls, st, owners, who, list, files')
+    expect(output).toContain('Aliases: ls, st, owners, ownership, who, list, files')
   })
 
   it('rejects stray args for option-only commands', () => {
@@ -852,10 +859,11 @@ describe('cli', () => {
     program.parse(['node', 'jaiye-agent', 'read', '--file', file], { from: 'node' })
     program.parse(['node', 'jaiye-agent', 'tail', '--file', file], { from: 'node' })
     program.parse(['node', 'jaiye-agent', 'latest', '--file', file], { from: 'node' })
+    program.parse(['node', 'jaiye-agent', 'tail', '--all', '--file', file], { from: 'node' })
     program.parse(['node', 'jaiye-agent', 'bridge', '-l', '--file', file], { from: 'node' })
 
     expect(fs.existsSync(file)).toBe(false)
-    expect(logs).toEqual(['No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.'])
+    expect(logs).toEqual(['No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.', 'No bridge messages found.'])
   })
 
   it('rejects multiple bridge actions', () => {

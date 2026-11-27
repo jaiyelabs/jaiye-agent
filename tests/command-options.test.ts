@@ -19,6 +19,15 @@ describe('command options', () => {
     expect(output).toContain('jaiye-agent handoff --from claude --to codex')
   })
 
+  it('shows handoff aliases in command help', () => {
+    const command = program.commands.find(command => command.name() === 'handoff')
+    let output = ''
+    command?.configureOutput({ writeOut: text => { output += text } })
+
+    command?.outputHelp()
+    expect(output).toContain('Aliases: pass, send, handover')
+  })
+
   it('rejects reservation hours that produce an invalid date', () => {
     const command = program.commands.find(command => command.name() === 'plan')
     const option = command?.options.find(option => option.long === '--hours')

@@ -83,7 +83,7 @@ export function parseHost(value: string) {
 }
 
 export function parseAgent(value: string) {
-  if (value.trim() !== value || value.length === 0 || value === '.' || value === '..' || value.startsWith('-') || value.includes(',') || value.includes('/') || value.includes('\\') || /[<>:"|?*]/.test(value) || /\s/.test(value) || /[\x00-\x1f\x7f]/.test(value)) {
+  if (value.trim() !== value || value.length === 0 || value === '.' || value === '..' || value.startsWith('-') || value.includes(',') || value.includes('#') || value.includes('/') || value.includes('\\') || /[<>:"|?*]/.test(value) || /\s/.test(value) || /[\x00-\x1f\x7f]/.test(value)) {
     throw new InvalidArgumentError('must be a valid agent')
   }
 
@@ -107,7 +107,8 @@ export function parseBridgeBetween(value: string) {
   const hasDotAgent = agents.some(agent => agent === '.' || agent === '..')
   const hasPathAgent = agents.some(agent => agent.includes('/') || agent.includes('\\'))
   const hasInvalidAgent = agents.some(agent => /[<>:"|?*]/.test(agent))
-  if (value.trim() !== value || value.length === 0 || hasTooFewAgents || hasEmptyAgent || hasDuplicateAgent || hasFlagAgent || hasDotAgent || hasPathAgent || hasInvalidAgent || /\s/.test(value) || /[\x00-\x1f\x7f]/.test(value)) {
+  const hasHeadingAgent = agents.some(agent => agent.includes('#'))
+  if (value.trim() !== value || value.length === 0 || hasTooFewAgents || hasEmptyAgent || hasDuplicateAgent || hasFlagAgent || hasDotAgent || hasPathAgent || hasInvalidAgent || hasHeadingAgent || /\s/.test(value) || /[\x00-\x1f\x7f]/.test(value)) {
     throw new InvalidArgumentError('must be valid agents')
   }
 
@@ -205,6 +206,7 @@ program
   .alias('ls')
   .alias('st')
   .alias('owners')
+  .alias('ownership')
   .alias('who')
   .alias('list')
   .alias('files')
@@ -213,7 +215,7 @@ program
   .option('-r, --reserved', 'Show only reserved files')
   .option('-g, --agent <agent>', 'Show files for one agent', parseAgent)
   .option('-o, --owner <agent>', 'Show files for one owner', parseAgent)
-  .addHelpText('after', '\nAliases: ls, st, owners, who, list, files\n\nExamples:\n  jaiye-agent status --all\n  jaiye-agent status --reserved --agent codex\n')
+  .addHelpText('after', '\nAliases: ls, st, owners, ownership, who, list, files\n\nExamples:\n  jaiye-agent status --all\n  jaiye-agent status --reserved --agent codex\n')
   .allowExcessArguments(false)
   .action((opts) => {
     if (opts.agent && opts.owner) {
@@ -235,7 +237,7 @@ program
   .option('-s, --summary <text>', 'Short summary of the handoff', parseSummary)
   .option('-M, --mode <mode>', 'Context mode', parseMode)
   .option('-c, --context <text>', 'Context note')
-  .addHelpText('after', '\nExamples:\n  jaiye-agent handoff --from claude --to codex --summary "tests are ready"\n')
+  .addHelpText('after', '\nAliases: pass, send, handover\n\nExamples:\n  jaiye-agent handoff --from claude --to codex --summary "tests are ready"\n')
   .allowExcessArguments(false)
   .action(handoffCommand)
 
@@ -247,7 +249,7 @@ program
   .description('Show handoff history. Use --all to show every handoff.')
   .option('-n, --limit <n>', 'Number of entries', (value) => value === '0' ? 0 : parsePositiveInt(value))
   .option('-a, --all', 'Show all handoffs (ignores --limit)')
-  .addHelpText('after', '\nExamples:\n  jaiye-agent log --all\n')
+  .addHelpText('after', '\nAliases: history, handoffs, recent\n\nExamples:\n  jaiye-agent log --all\n')
   .allowExcessArguments(false)
   .action((opts) => logCommand({ limit: opts.all ? Number.MAX_SAFE_INTEGER : opts.limit }))
 
@@ -337,18 +339,21 @@ program
   .addHelpText('after', '\nReading aliases: board, messages, msg, inbox, read, tail, latest\n\nExamples:\n  jaiye-agent bridge --read --all\n  jaiye-agent bridge --append --agent codex --message "review ready"\n')
   .allowExcessArguments(false)
   .action((opts, command) => {
-    const read = opts.read || opts.all || ['board', 'messages', 'msg', 'inbox', 'read'].includes(command.parent?.args[0])
-    const tail = opts.tail || ['tail', 'latest'].includes(command.parent?.args[0])
+    const readAlias = ['board', 'messages', 'msg', 'inbox', 'read'].includes(command.parent?.args[0])
+    const tailAlias = ['tail', 'latest'].includes(command.parent?.args[0])
+    const read = opts.read || opts.all || readAlias
+    const tail = opts.tail || tailAlias
     const rawArgs = command.rawArgs.length > 0 ? command.rawArgs : command.parent?.rawArgs || []
     const hasFlag = (long: string, short: string) => rawArgs.includes(long) || rawArgs.includes(short)
+    const hasReadAction = hasFlag('--read', '-R') || readAlias
+    const hasTailAction = hasFlag('--tail', '-T') || tailAlias
     const actions = [
       hasFlag('--append', '-A'),
       hasFlag('--archive', '-a'),
-      hasFlag('--read', '-R') || hasFlag('--all', '-l') || ['board', 'messages', 'msg', 'inbox', 'read'].includes(command.parent?.args[0]),
-      hasFlag('--tail', '-T') || ['tail', 'latest'].includes(command.parent?.args[0])
+      hasReadAction || hasTailAction || hasFlag('--all', '-l')
     ]
 
-    if (actions.filter(Boolean).length > 1) {
+    if (hasReadAction && hasTailAction || actions.filter(Boolean).length > 1) {
       console.log(error('Choose one bridge action.'))
       process.exit(1)
     }
