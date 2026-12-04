@@ -43,4 +43,34 @@ describe('cli entrypoint', () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it('explains zero bridge limits and shows init help', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jaiye-entrypoint-'))
+    try {
+      fs.copyFileSync('package.json', path.join(dir, 'package.json'))
+      fs.symlinkSync(path.resolve('node_modules'), path.join(dir, 'node_modules'), 'dir')
+      await build({
+        entry: ['src/index.ts'],
+        outDir: path.join(dir, 'dist'),
+        format: ['esm'],
+        config: false,
+        silent: true,
+        banner: { js: '#!/usr/bin/env node' }
+      })
+      const entry = path.join(dir, 'dist', 'index.js')
+      const link = path.join(dir, 'jaiye-agent')
+      fs.chmodSync(entry, 0o755)
+      fs.symlinkSync(entry, link)
+
+      const initHelp = execFileSync(link, ['init', '--help'], { encoding: 'utf-8' })
+      const bridge = spawnSync(link, ['bridge', '--read', '--limit', '0'], { encoding: 'utf-8' })
+
+      expect(initHelp).toContain('Aliases: setup')
+      expect(initHelp).toContain('jaiye-agent init --scan')
+      expect(bridge.status).toBe(1)
+      expect(bridge.stdout).toContain('Use --all with --limit 0.')
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })

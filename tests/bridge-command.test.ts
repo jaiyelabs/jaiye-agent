@@ -3,6 +3,7 @@ import os from 'os'
 import path from 'path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bridgeCommand } from '../src/commands/bridge.js'
+import { program } from '../src/index.js'
 
 const cwd = process.cwd()
 
@@ -120,5 +121,19 @@ describe('bridge command', () => {
 
     expect(logs[0]).toContain('second')
     expect(logs[0]).not.toContain('first')
+  })
+
+  it('reads all messages with --all and a zero limit', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jaiye-bridge-command-'))
+    const file = path.join(dir, 'bridge.md')
+    const command = program.commands.find(command => command.name() === 'bridge')
+    const logs: string[] = []
+    vi.spyOn(console, 'log').mockImplementation(message => logs.push(String(message)))
+
+    fs.writeFileSync(file, Array.from({ length: 11 }, (_, index) => '### CODEX - 2026-10-01T00:00:00.000Z\n\nmessage ' + index).join('\n\n'))
+    command?.parse(['--all', '--limit', '0', '--file', file], { from: 'user' })
+
+    expect(logs.join('\n')).toContain('message 0')
+    expect(logs.join('\n')).toContain('message 10')
   })
 })

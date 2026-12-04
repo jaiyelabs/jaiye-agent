@@ -592,6 +592,49 @@ describe('cli', () => {
     expect(command?.aliases()).toContain('mark')
   })
 
+  it('shows touch aliases and an example in command help', () => {
+    const command = program.commands.find(command => command.name() === 'touch')
+    let output = ''
+
+    command?.configureOutput({ writeOut: text => { output += text } })
+    command?.outputHelp()
+
+    expect(output).toContain('Aliases: mark')
+    expect(output).toContain('jaiye-agent touch --agent codex src/index.ts')
+  })
+
+  it('counts duplicate touch files once', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'jaiye-touch-command-'))
+    const cwd = process.cwd()
+    const logs: string[] = []
+
+    try {
+      process.chdir(dir)
+      fs.mkdirSync('.jaiye')
+      fs.writeFileSync('.jaiye/config.yaml', `
+version: 2
+agents:
+  - name: codex
+    description: codex
+ownership: []
+settings:
+  handoff_dir: ".jaiye/handoffs"
+  conflict_mode: "warn"
+  base_branch: "main"
+`)
+      vi.spyOn(console, 'log').mockImplementation(message => logs.push(String(message)))
+
+      program.parse(['node', 'jaiye-agent', 'touch', '--agent', 'codex', 'notes.md', 'notes.md'], { from: 'node' })
+
+      expect(logs.join('\n')).toContain('Touched 1 file as codex')
+      const state = JSON.parse(fs.readFileSync('.jaiye/state.json', 'utf-8'))
+      expect(Object.keys(state.files)).toEqual(['notes.md'])
+    } finally {
+      process.chdir(cwd)
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it('keeps agent as a touch short option', () => {
     const command = program.commands.find(command => command.name() === 'touch')
     expect(command?.options.some(option => option.short === '-g')).toBe(true)

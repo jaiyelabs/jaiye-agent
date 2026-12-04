@@ -38,6 +38,11 @@ handoff ${i}
       command?.parse(['--all', '--limit', '0'], { from: 'user' })
       expect(logs.join('\n')).toContain('handoff 0')
       expect(logs.join('\n')).toContain('handoff 10')
+
+      logs.length = 0
+      command?.parse(['--limit', '0'], { from: 'user' })
+      expect(logs.join('\n')).toContain('handoff 0')
+      expect(logs.join('\n')).toContain('handoff 10')
     } finally {
       process.chdir(cwd)
       fs.rmSync(dir, { recursive: true, force: true })

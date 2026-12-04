@@ -13,6 +13,7 @@ import { bridgeCommand } from './commands/bridge.js'
 import { watchCommand } from './commands/watch.js'
 import { planCommand } from './commands/plan.js'
 import { releaseCommand } from './commands/release.js'
+import { loadConfig } from './core/config.js'
 import { error } from './utils/format.js'
 
 export const program = new Command()
@@ -198,6 +199,7 @@ program
   .alias('setup')
   .description('Initialize jaiye-agent in the current project')
   .option('-s, --scan', 'Infer ownership rules from the project structure')
+  .addHelpText('after', '\nAliases: setup\n\nExamples:\n  jaiye-agent init\n  jaiye-agent init --scan\n')
   .allowExcessArguments(false)
   .action(initCommand)
 
@@ -223,7 +225,14 @@ program
       process.exit(1)
     }
 
-    statusCommand({ ...opts, agent: opts.agent || opts.owner })
+    const agent = opts.agent || opts.owner
+    const agents = loadConfig().agents.map(item => item.name)
+    if (agent && !agents.includes(agent)) {
+      console.log(error(`Unknown agent: ${agent}. Valid agents: ${agents.join(', ')}`))
+      process.exit(1)
+    }
+
+    statusCommand({ ...opts, agent })
   })
 
 program
@@ -251,7 +260,7 @@ program
   .option('-a, --all', 'Show all handoffs (ignores --limit)')
   .addHelpText('after', '\nAliases: history, handoffs, recent\n\nExamples:\n  jaiye-agent log --all\n')
   .allowExcessArguments(false)
-  .action((opts) => logCommand({ limit: opts.all ? Number.MAX_SAFE_INTEGER : opts.limit }))
+  .action((opts) => logCommand({ limit: opts.all || opts.limit === 0 ? Number.MAX_SAFE_INTEGER : opts.limit }))
 
 program
   .command('check')
@@ -261,7 +270,7 @@ program
   .alias('conflicts')
   .description('Check for ownership conflicts (CI mode)')
   .option('-b, --base <branch>', 'Base branch to compare against', parseRef)
-  .addHelpText('after', '\nExamples:\n  jaiye-agent check --base main\n')
+  .addHelpText('after', '\nAliases: ci, verify, audit, conflicts\n\nExamples:\n  jaiye-agent check --base main\n')
   .allowExcessArguments(false)
   .action(checkCommand)
 
@@ -271,12 +280,14 @@ program
   .description('Register that an agent touched files')
   .requiredOption('-g, --agent <agent>', 'Agent name', parseAgent)
   .argument('<files...>', 'Files touched', parsePath)
-  .action((files, opts) => touchCommand({ agent: opts.agent, files }))
+  .addHelpText('after', '\nAliases: mark\n\nExamples:\n  jaiye-agent touch --agent codex src/index.ts\n')
+  .action((_files, opts, command) => touchCommand({ agent: opts.agent, files: [...new Set(command.args as string[])] }))
 
 program
   .command('sync')
   .alias('refresh')
   .description('Sync .jaiye/state.json from the filesystem')
+  .addHelpText('after', '\nAliases: refresh\n\nExamples:\n  jaiye-agent sync\n')
   .allowExcessArguments(false)
   .action(syncCommand)
 
@@ -294,7 +305,8 @@ program
     return hours
   }, 4)
   .argument('<files...>', 'Files to reserve', parsePath)
-  .action((files, opts) => planCommand({ agent: opts.agent, files, hours: opts.hours }))
+  .addHelpText('after', '\nAliases: reserve, claim\n\nExamples:\n  jaiye-agent plan --agent codex src/index.ts\n')
+  .action((_files, opts, command) => planCommand({ agent: opts.agent, files: [...new Set(command.args as string[])], hours: opts.hours }))
 
 program
   .command('release')
@@ -305,6 +317,7 @@ program
   .requiredOption('-g, --agent <agent>', 'Agent name', parseAgent)
   .option('-a, --all', 'Release all reservations for agent')
   .argument('[files...]', 'Files to release', parsePath)
+  .addHelpText('after', '\nAliases: unreserve, unclaim, free\n\nExamples:\n  jaiye-agent release --agent codex --all\n')
   .action((files, opts) => {
     if (opts.all && files.length > 0) {
       console.log(error('Do not pass files with --all.'))
@@ -332,7 +345,7 @@ program
   .option('-s, --status <status>', 'Status marker', parseBridgeStatus)
   .option('-R, --read', 'Read latest messages')
   .option('-T, --tail', 'Read latest messages')
-  .option('-n, --limit <n>', 'Number of messages', parsePositiveInt, 10)
+  .option('-n, --limit <n>', 'Number of messages', (value) => value === '0' ? 0 : parsePositiveInt(value), 10)
   .option('-l, --all', 'Read every message')
   .option('-a, --archive', 'Archive old DONE messages')
   .option('-O, --older-than <age>', 'Archive age, like 7d', parseAge, '7d')
@@ -355,6 +368,11 @@ program
 
     if (hasReadAction && hasTailAction || actions.filter(Boolean).length > 1) {
       console.log(error('Choose one bridge action.'))
+      process.exit(1)
+    }
+
+    if (opts.limit === 0 && !opts.all) {
+      console.log(error('Use --all with --limit 0.'))
       process.exit(1)
     }
 
