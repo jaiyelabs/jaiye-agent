@@ -132,7 +132,13 @@ describe('cli', () => {
   })
 
   it('rejects invalid ipv4 hosts', () => {
+    expect(() => parseHost('127')).toThrow('must be a valid host')
     expect(() => parseHost('999.999.999.999')).toThrow('must be a valid host')
+    expect(() => parseHost('127.1')).toThrow('must be a valid host')
+    expect(() => parseHost('0177.1')).toThrow('must be a valid host')
+    expect(() => parseHost('0x7f000001')).toThrow('must be a valid host')
+    expect(() => parseHost('0x7f.1')).toThrow('must be a valid host')
+    expect(() => parseHost('0X7F.1')).toThrow('must be a valid host')
   })
 
   it('rejects empty host labels', () => {
@@ -825,6 +831,30 @@ settings:
     expect(command?.aliases()).toContain('live')
   })
 
+  it('keeps dashboard as a watch alias', () => {
+    const command = program.commands.find(command => command.name() === 'watch')
+    expect(command?.aliases()).toContain('dashboard')
+  })
+
+  it('keeps monitor as a watch alias', () => {
+    const command = program.commands.find(command => command.name() === 'watch')
+    expect(command?.aliases()).toContain('monitor')
+  })
+
+  it('shows watch aliases and examples in command help', () => {
+    const command = program.commands.find(command => command.name() === 'watch')
+    let output = ''
+
+    command?.configureOutput({ writeOut: text => { output += text } })
+    command?.outputHelp()
+
+    expect(output).toContain('Aliases: view, serve, live, dashboard, monitor')
+    expect(output).toContain('jaiye-agent watch --open')
+    expect(output).toContain('jaiye-agent watch --host 0.0.0.0 --port 3000')
+    expect(output).toContain('jaiye-agent watch --tasks-dir .jaiye/tasks')
+    expect(output).toContain('jaiye-agent watch --task-dir .jaiye/tasks')
+  })
+
   it('keeps port as a watch short option', () => {
     const command = program.commands.find(command => command.name() === 'watch')
     expect(command?.options.some(option => option.short === '-p')).toBe(true)
@@ -838,6 +868,12 @@ settings:
   it('keeps tasks dir as a watch short option', () => {
     const command = program.commands.find(command => command.name() === 'watch')
     expect(command?.options.some(option => option.short === '-d')).toBe(true)
+  })
+
+  it('keeps task dir as a watch option', () => {
+    const command = program.commands.find(command => command.name() === 'watch')
+    const option = command?.options.find(option => option.long === '--task-dir')
+    expect(option?.attributeName()).toBe('taskDir')
   })
 
   it('rejects empty watch task dirs', () => {
