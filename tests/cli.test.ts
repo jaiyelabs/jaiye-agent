@@ -853,6 +853,7 @@ settings:
     expect(output).toContain('jaiye-agent watch --host 0.0.0.0 --port 3000')
     expect(output).toContain('jaiye-agent watch --tasks-dir .jaiye/tasks')
     expect(output).toContain('jaiye-agent watch --task-dir .jaiye/tasks')
+    expect(output).toContain('Task output directory (alias for --tasks-dir)')
   })
 
   it('keeps port as a watch short option', () => {
@@ -874,6 +875,23 @@ settings:
     const command = program.commands.find(command => command.name() === 'watch')
     const option = command?.options.find(option => option.long === '--task-dir')
     expect(option?.attributeName()).toBe('taskDir')
+  })
+
+  it('rejects both watch task directory spellings', () => {
+    const command = program.commands.find(command => command.name() === 'watch')
+    command?.exitOverride()
+    command?.configureOutput({ writeErr: () => {}, writeOut: () => {} })
+    const logs: string[] = []
+    vi.spyOn(console, 'log').mockImplementation(message => logs.push(String(message)))
+    vi.spyOn(process, 'exit').mockImplementation((() => {
+      throw new Error('exit')
+    }) as never)
+
+    expect(() => {
+      command?.parse(['--tasks-dir', 'first', '--task-dir', 'second'], { from: 'user' })
+    }).toThrow('exit')
+
+    expect(logs[0]).toContain('Use either --tasks-dir or --task-dir.')
   })
 
   it('rejects empty watch task dirs', () => {

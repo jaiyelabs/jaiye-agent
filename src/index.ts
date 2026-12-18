@@ -395,11 +395,18 @@ program
   .option('-p, --port <port>', 'Port to run on', parsePort, 8787)
   .option('-H, --host <host>', 'Host to bind', parseHost, '127.0.0.1')
   .option('-d, --tasks-dir <path>', 'Task output directory', parsePath)
-  .option('--task-dir <path>', 'Task output directory', parsePath)
+  .option('--task-dir <path>', 'Task output directory (alias for --tasks-dir)', parsePath)
   .option('-o, --open', 'Open in the browser')
   .addHelpText('after', '\nAliases: view, serve, live, dashboard, monitor\n\nExamples:\n  jaiye-agent watch\n  jaiye-agent watch --open\n  jaiye-agent watch --host 0.0.0.0 --port 3000\n  jaiye-agent watch --tasks-dir .jaiye/tasks\n  jaiye-agent watch --task-dir .jaiye/tasks\n')
   .allowExcessArguments(false)
-  .action(opts => watchCommand({ ...opts, tasksDir: opts.tasksDir || opts.taskDir }))
+  .action(opts => {
+    if (opts.tasksDir && opts.taskDir) {
+      console.log(error('Use either --tasks-dir or --task-dir.'))
+      process.exit(1)
+    }
+
+    watchCommand({ ...opts, tasksDir: opts.tasksDir || opts.taskDir })
+  })
 
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   program.parse()
